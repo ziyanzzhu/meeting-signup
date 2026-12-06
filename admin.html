@@ -6,17 +6,45 @@
   <title>Meetings · Admin</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23875c5e'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h8' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script src="config.js?v=25"></script>
+  <script>
+    // Start the page's first server request right away, while the rest of the page downloads.
+    // core.js picks it up if it asks for exactly the same thing; otherwise it is simply ignored.
+    (function () {
+      var url = (window.MEET_CONFIG || {}).apiUrl;
+      if (!url || !window.fetch) return;
+      try {
+        var qs = new URLSearchParams(location.search), day = /^\d{4}-\d{2}-\d{2}$/;
+        var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        var monday = function (s) {
+          var d = new Date(s + 'T00:00:00Z');
+          d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+          return d.toISOString().slice(0, 10);
+        };
+        var key = JSON.parse(localStorage.getItem('meet-admin-key') || 'null');
+        if (!key) return;
+        var week = qs.get('week'), here = JSON.parse(sessionStorage.getItem('meet-admin-here') || 'null'), t = new Date();
+        t.setDate(t.getDate() + 1); // tomorrow: a Sunday opens the coming week
+        week = week && day.test(week) ? monday(week)
+          : here && day.test(here.week) ? here.week
+          : monday(t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()));
+        var body = JSON.stringify({ action: 'adminLoad', key: key, weekId: week, site: new URL('./', location.href).href });
+        var p = fetch(url, { method: 'POST', body: body });
+        p.catch(function () {});
+        window.MEET_EARLY = { body: body, p: p };
+      } catch (e) { /* the page makes the request itself */ }
+    })();
+  </script>
   <link rel="preconnect" href="https://script.google.com" crossorigin>
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gloock&family=Mulish:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
   <div id="app"></div>
-  <script src="config.js?v=24"></script>
-  <script src="core.js?v=24"></script>
-  <script src="admin.js?v=24"></script>
+  <script src="core.js?v=25"></script>
+  <script src="admin.js?v=25"></script>
 </body>
 </html>

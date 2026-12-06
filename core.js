@@ -402,7 +402,10 @@
     let res;
     try {
       // text/plain body = "simple" request, so Apps Script needs no CORS preflight.
-      res = await fetch(cfg.apiUrl, { method: 'POST', body: JSON.stringify(body) });
+      // The page's first request may already be on its way (started in the HTML <head>): reuse it.
+      const json = JSON.stringify(body), early = window.MEET_EARLY;
+      if (early && early.body === json) { window.MEET_EARLY = null; res = await early.p; }
+      else res = await fetch(cfg.apiUrl, { method: 'POST', body: json });
     } catch (e) {
       throw new Error('Could not reach the server. Check your connection and try again.');
     }

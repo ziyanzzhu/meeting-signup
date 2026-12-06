@@ -58,7 +58,7 @@ Use a **personal Gmail account**. University-managed Google accounts often block
 
 ## Each week
 
-1. Open `admin.html`. Use ‹ › to pick the week.
+1. Open `admin.html`. It opens on the current week (on a Sunday, the week ahead). Use ‹ › to pick another week.
 2. Drag on the grid to mark your free times, or click **Copy last week** and adjust.
 3. Optional: change the slot length (15/30 min), the minimum number of slots per student, or add a note to students.
 4. Click **Publish**. The student link appears on the right with a **Copy** button. Send it out.

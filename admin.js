@@ -30,26 +30,36 @@
   let viewFresh = false, viewTouched = false;
   const cacheKey = (id) => 'meet-admin-cache-' + id;
 
+  // Opens on the current week. A link with ?week= (e.g. from an alert email) opens that week once; the
+  // address bar is then cleared, so bookmarks and browser autocomplete never pin an old week.
+  // Reloading the same tab keeps the week and tab you were on.
   const qs = new URLSearchParams(location.search);
   const qWeek = qs.get('week');
-  A.weekId = qWeek && /^\d{4}-\d{2}-\d{2}$/.test(qWeek) ? M.mondayOf(qWeek) : defaultWeek();
-  if (qs.get('tab') === 'responses') A.tab = 'resp';
+  const here = sessionGet();
+  if (qWeek && /^\d{4}-\d{2}-\d{2}$/.test(qWeek)) {
+    A.weekId = M.mondayOf(qWeek);
+    if (qs.get('tab') === 'responses') A.tab = 'resp';
+  } else if (here && /^\d{4}-\d{2}-\d{2}$/.test(here.week)) {
+    A.weekId = here.week;
+    if (here.tab === 'resp') A.tab = 'resp';
+  } else {
+    A.weekId = defaultWeek();
+  }
+  if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 
   window.addEventListener('beforeunload', (e) => { if (A.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 
   // ───────────── helpers ─────────────
-  function defaultWeek() {
-    const t = M.localToday();
-    const w = M.mondayOf(t);
-    return [0, 6].includes(M.dow(t)) ? M.addDays(w, 7) : w; // on weekends, plan next week
-  }
+  // The week you're in. Weeks start on Sunday, as on a US calendar: on a Sunday that's the coming Mon–Fri.
+  function defaultWeek() { return M.mondayOf(M.addDays(M.localToday(), 1)); }
+  function sessionGet() { try { return JSON.parse(sessionStorage.getItem('meet-admin-here')); } catch (e) { return null; } }
   function studentLink() {
     const base = location.protocol === 'file:' ? 'index.html' : './';
     return new URL(base + '?week=' + A.weekId, location.href).href;
   }
-  function syncUrl() {
-    history.replaceState(null, '', '?week=' + A.weekId + (A.tab === 'resp' ? '&tab=responses' : ''));
+  function syncUrl() { // remembered for reloads of this tab only (see the top of the file)
+    try { sessionStorage.setItem('meet-admin-here', JSON.stringify({ week: A.weekId, tab: A.tab })); } catch (e) { /* private mode */ }
   }
   function makeDraft(w) {
     return w
