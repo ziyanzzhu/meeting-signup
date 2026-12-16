@@ -1,4 +1,5 @@
-/* Student sign-up page: pick ≥ minimum slots → details → done. */
+/* Student sign-up page: time needed + pick ≥ minimum slots → details → done.
+ * Every continuous stretch picked must be at least as long as the time needed. */
 (function () {
   'use strict';
   const M = window.Meet;
@@ -124,7 +125,25 @@
 
   // ───────────── derived values ─────────────
   const inc = () => S.week.increment;
-  const needSlots = () => Math.max(1, Math.min(S.week.slots.length, Math.ceil(S.week.minMinutes / inc())));
+  const durOk = (m) => M.durationOptions(inc()).includes(m) && M.fitSlots(S.week.slots, inc(), m).length > 0;
+  const dur = () => (S.form.duration && durOk(S.form.duration) ? S.form.duration : null);
+  // Offered slots in a stretch long enough for the time needed (all of them until it's chosen).
+  const fitOffered = () => (dur() ? M.fitSlots(S.week.slots, inc(), dur()) : S.week.slots);
+  // Selected slots in a stretch shorter than the time needed.
+  function shortSel() {
+    if (!dur()) return new Set();
+    const ok = new Set(M.fitSlots(Array.from(S.sel), inc(), dur()));
+    return new Set(Array.from(S.sel).filter((k) => !ok.has(k)));
+  }
+  const needSlots = () => Math.max(1, Math.min(fitOffered().length, Math.ceil(S.week.minMinutes / inc())));
+  const canContinue = () => !!dur() && S.sel.size >= needSlots() && shortSel().size === 0;
+  // Drop picks in offered stretches that are too short for the time needed; returns how many.
+  function pruneSel() {
+    const fit = new Set(fitOffered());
+    const before = S.sel.size;
+    S.sel = new Set(Array.from(S.sel).filter((k) => fit.has(k)));
+    return before - S.sel.size;
+  }
   const firstName = () => (S.form.name || '').trim().split(/\s+/)[0] || '';
   const hostName = () => (S.settings && S.settings.name) || '';
   const hostTz = () => S.settings.timezone;
@@ -194,6 +213,7 @@
     const s = S.settings, w = S.week;
     const ranges = viewRanges();
     const showPicked = S.step !== 'select' && ranges.length;
+    const d = S.step !== 'select' && dur();
     return '<aside class="booker-info">' +
       avatar() +
       (s.name ? '<div class="host">' + esc(s.name) + '</div>' : '') +
@@ -205,7 +225,7 @@
       '</ul>' +
       (w.note ? '<p class="note">' + esc(w.note) + '</p>' : '') +
       (showPicked
-        ? '<div class="picked"><h4>Your availability</h4><ul>' +
+        ? '<div class="picked">' + (d ? '<h4>Time needed</h4><p>' + esc(M.fmtDuration(d)) + '</p>' : '') + '<h4>Your availability</h4><ul>' +
           ranges.map((r) => '<li>' + esc(M.fmtDay(r.date)) + ' · ' + esc(M.fmtRange(r.start, r.end)) + '</li>').join('') +
           '</ul></div>'
         : '') +
@@ -228,29 +248,47 @@
     });
     const days = Array.from(byDay.keys()).sort();
     const need = needSlots();
-    const intro = 'Choose at least <b>' + need + ' slot' + (need === 1 ? '' : 's') + '</b>. ' +
+    const d = dur();
+    const fit = new Set(fitOffered());
+    const short = shortSel();
+    const anyLocked = S.week.slots.some((k) => !fit.has(k));
+    const intro = (d
+      ? 'Choose at least <b>' + need + ' slot' + (need === 1 ? '' : 's') + '</b>. Each stretch you pick must be at least <b>' + esc(M.fmtDuration(d)) + '</b> long' +
+        (anyLocked ? '; greyed-out times are in stretches that are too short' : '') + '. '
+      : 'First choose how much time you need, then pick the times that work for you. ') +
       (touchScreen ? 'Tap the times that work for you, or tap a day to select all of it.' : 'Click and drag to select several at once.');
+    const opts = M.durationOptions(inc());
+    const durField = '<div class="field dur-pick"><span class="label" id="dur-l">How much time do you think you need?</span>' +
+      '<div class="seg" id="f-dur" role="radiogroup" aria-labelledby="dur-l">' +
+        opts.map((m) => {
+          const ok = durOk(m);
+          return '<button type="button" role="radio" data-dur="' + m + '" aria-checked="' + (d === m) + '"' +
+            (ok ? '' : ' disabled title="No stretch of ' + esc(M.fmtDuration(m)) + ' is open this week"') + '>' + M.fmtDuration(m) + '</button>';
+        }).join('') +
+      '</div></div>';
 
     if (!days.length) {
       return '<div class="main-head"><h2>No times posted yet</h2><p class="muted">Check back soon.</p></div>';
     }
-    const cols = days.map((d) => {
-      const items = byDay.get(d).sort((a, b) => a.t - b.t);
+    const cols = days.map((day) => {
+      const items = byDay.get(day).sort((a, b) => a.t - b.t);
       const pills = items.map((it, i) => {
         const on = S.sel.has(it.k);
+        const locked = !fit.has(it.k);
         const gap = i > 0 && it.t !== items[i - 1].t + inc() * 60000;
-        return '<button type="button" class="pill' + (on ? ' on' : '') + (gap ? ' gap' : '') + '" data-k="' + it.k +
-          '" data-ld="' + d + '" data-lm="' + it.min + '" aria-pressed="' + on + '">' + M.fmtTime(it.min) + '</button>';
+        return '<button type="button" class="pill' + (on ? ' on' : '') + (gap ? ' gap' : '') + (short.has(it.k) ? ' short' : '') + '" data-k="' + it.k +
+          '" data-ld="' + day + '" data-lm="' + it.min + '" aria-pressed="' + on + '"' +
+          (locked ? ' disabled title="This stretch is shorter than ' + esc(M.fmtDuration(d)) + '"' : '') + '>' + M.fmtTime(it.min) + '</button>';
       }).join('');
-      const dd = M.parseYmd(d);
+      const dd = M.parseYmd(day);
       return '<div class="day">' +
-        '<button type="button" class="day-head" data-day="' + d + '" title="Select all of ' + esc(M.fmtDay(d, true)) + '">' +
+        '<button type="button" class="day-head" data-day="' + day + '" title="Select all of ' + esc(M.fmtDay(day, true)) + '">' +
           '<span class="dow">' + M.DOW[dd.getUTCDay()] + '</span><span class="dom">' + dd.getUTCDate() + '</span>' +
         '</button>' +
         '<div class="pills">' + pills + '</div></div>';
     }).join('');
 
-    return '<div class="main-head"><h2>When are you free?</h2><p class="muted">' + intro + '</p></div>' +
+    return '<div class="main-head"><h2>When are you free?</h2><p class="muted">' + intro + '</p></div>' + durField +
       '<div class="days" style="--cols:' + days.length + '">' + cols + '</div>' +
       '<div class="bar">' +
         '<div class="progress"><div class="meter" id="meter"><span></span></div><span id="ptext" class="ptext"></span></div>' +
@@ -265,7 +303,7 @@
     const days = app.querySelector('.days');
     if (!days) return;
     M.drag.attach(days, {
-      selector: '.pill',
+      selector: '.pill:not(:disabled)',
       coords: (el) => [el.dataset.ld, Number(el.dataset.lm)],
       isOn: (el) => S.sel.has(el.dataset.k),
       set: (el, on) => setPill(el, on),
@@ -286,18 +324,24 @@
     const meter = document.getElementById('meter');
     const text = document.getElementById('ptext');
     if (!meter) return;
+    const short = shortSel();
+    app.querySelectorAll('.pill').forEach((el) => el.classList.toggle('short', short.has(el.dataset.k)));
     meter.firstChild.style.width = Math.min(100, (n / need) * 100) + '%';
-    meter.classList.toggle('full', n >= need);
-    text.innerHTML = n >= need
-      ? icon('check') + '<span><b>' + n + '</b> slots selected</span>'
-      : '<span><b>' + n + '</b> of ' + need + ' selected</span>';
-    document.getElementById('cont').disabled = n < need;
+    meter.classList.toggle('full', canContinue());
+    text.classList.toggle('warn', !!dur() && short.size > 0);
+    text.innerHTML = !dur()
+      ? '<span>Choose how much time you need</span>'
+      : short.size
+        ? '<span>Each stretch must be at least <b>' + esc(M.fmtDuration(dur())) + '</b>. Extend or remove the highlighted times.</span>'
+        : n >= need
+          ? icon('check') + '<span><b>' + n + '</b> slots selected</span>'
+          : '<span><b>' + n + '</b> of ' + need + ' selected</span>';
+    document.getElementById('cont').disabled = !canContinue();
     document.getElementById('clear').hidden = n === 0;
   }
 
   // ───────────── step 2: details ─────────────
   function detailsView() {
-    const opts = M.durationOptions(inc());
     const f = S.form;
     return '<div class="main-head"><h2>A few details</h2><p class="muted">This helps plan the meeting.</p></div>' +
       '<form class="form" id="details" novalidate>' +
@@ -309,10 +353,6 @@
           '<span class="help">You’ll get a confirmation with a link to change your times, and later your meeting time.</span></div>' +
         '<div class="field"><label for="f-topic">What would you like to talk about?</label>' +
           '<textarea class="input" id="f-topic" name="topic" rows="5" maxlength="4000" placeholder="Specific results you want to share, questions, anything you are stuck at?">' + esc(f.topic) + '</textarea></div>' +
-        '<div class="field"><span class="label" id="dur-l">How much time do you think you need?</span>' +
-          '<div class="seg" id="f-dur" role="radiogroup" aria-labelledby="dur-l">' +
-            opts.map((m) => '<button type="button" role="radio" data-dur="' + m + '" aria-checked="' + (f.duration === m) + '">' + M.fmtDuration(m) + '</button>').join('') +
-          '</div></div>' +
         (S.formError ? '<div class="error" role="alert">' + esc(S.formError) + '</div>' : '') +
         '<div class="actions">' +
           '<button type="button" class="btn ghost" data-act="back">' + icon('left') + 'Back</button>' +
@@ -352,7 +392,7 @@
     if (!f.email.trim()) return fail('Please enter your email so you can get your meeting time.', 'f-email');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return fail('That email address doesn’t look right.', 'f-email');
     if (!f.topic.trim()) return fail('Please say what you would like to talk about.', 'f-topic');
-    if (!f.duration || !M.durationOptions(inc()).includes(f.duration)) return fail('Please choose how much time you think you need.', 'f-dur');
+    if (!canContinue()) { S.step = 'select'; S.formError = ''; render(); M.toast('Please check the time you need and your times.'); return; }
     S.busy = true; S.formError = ''; render();
     try {
       let id = (S.saved && S.saved.id) || M.store.get('meet-id');
@@ -415,14 +455,18 @@
     if (!t) return;
     if (t.dataset.day) return toggleDay(t.dataset.day);
     if (t.dataset.dur) {
+      if (t.disabled) return;
       S.form.duration = Number(t.dataset.dur);
-      clearError();
-      t.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b === t));
+      const dropped = pruneSel();
+      render();
+      const again = app.querySelector('[data-dur="' + t.dataset.dur + '"]');
+      if (again) again.focus();
+      if (dropped) M.toast('Removed ' + dropped + ' time' + (dropped === 1 ? '' : 's') + ' in stretches shorter than ' + M.fmtDuration(S.form.duration) + '.');
       return;
     }
     switch (t.dataset.act) {
       case 'continue':
-        if (S.sel.size >= needSlots()) { S.step = 'details'; S.formError = ''; render(); window.scrollTo(0, 0); }
+        if (canContinue()) { S.step = 'details'; S.formError = ''; render(); window.scrollTo(0, 0); }
         break;
       case 'clear':
         S.sel.clear(); render();
@@ -452,7 +496,8 @@
   });
 
   function toggleDay(d) {
-    const pills = Array.from(app.querySelectorAll('.pill')).filter((p) => p.dataset.ld === d);
+    const pills = Array.from(app.querySelectorAll('.pill:not(:disabled)')).filter((p) => p.dataset.ld === d);
+    if (!pills.length) return;
     const allOn = pills.every((p) => S.sel.has(p.dataset.k));
     pills.forEach((p) => setPill(p, !allOn));
   }

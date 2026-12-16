@@ -200,6 +200,7 @@ select.input { padding-right: 28px; }
 .tz-note .linkbtn { font-size: 12.5px; color: var(--text); }
 .note { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); white-space: pre-wrap; }
 .picked { border-top: 1px solid var(--border); padding-top: 14px; }
+.picked p { margin: 0 0 12px; }
 .picked h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
 .picked ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
 
@@ -230,6 +231,11 @@ select.input { padding-right: 28px; }
 .pill:hover { border-color: var(--accent); }
 .pill.on { background: var(--brand); border-color: var(--brand); color: var(--brand-text); font-weight: 600; }
 .pill.gap { margin-top: 16px; }
+.pill:disabled { opacity: 0.35; border-style: dashed; cursor: not-allowed; }
+.pill:disabled:hover { border-color: var(--border); }
+.pill.on.short { background: var(--warn); border-color: var(--warn); }
+.ptext.warn { color: var(--warn); }
+.dur-pick { margin-bottom: 18px; }
 
 .bar {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;

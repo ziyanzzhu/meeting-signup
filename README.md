@@ -3,7 +3,7 @@
 A small sign-up site for weekly student meetings.
 
 - **You** (`admin.html`): drag on a week grid to mark when you're free, then publish to get that week's link. You can use 15- or 30-minute slots.
-- **Students** (`index.html?week=…`): choose at least 3 slots. Then they say what they want to talk about and how much time they think they need.
+- **Students** (`index.html?week=…`): say how much time they think they need, then choose at least 3 slots. Each continuous stretch they pick must be at least that long. Times in a stretch of yours that's too short are greyed out. Then they say what they want to talk about.
 - **Responses**: a heatmap of who's free when, each student's notes, and a **Suggest schedule** button. It fits everyone's requested time into your free slots with no overlaps.
 
 Students only ever see the website. Responses are stored in a Google Sheet behind the scenes, and only you can read them.
@@ -75,7 +75,7 @@ A student who opens their link again sees their saved answer and can edit it unt
 - **Time zone**: you set times in the time zone under ⚙︎ Settings. Students in another time zone automatically see them converted to their own local time, with a link to switch back to yours. Responses always show in your time zone.
 - **Slot length** is saved per week. New weeks start at 15 min; switch to 30 in the toolbar if you like. It can't be changed once students have responded that week.
 - **Minimum**: the default is 90 minutes of availability: 6 slots in a 15-minute week, 3 in a 30-minute week. Pick a different minimum from the menu if you prefer.
-- **Time needed**: students choose 15 min, 30 min, 45 min or 1 hr (in 30-minute weeks: 30 min or 1 hr).
+- **Time needed**: students choose 15 min, 30 min, 45 min or 1 hr (in 30-minute weeks: 30 min or 1 hr) before picking times. Every continuous stretch they pick must be at least that long, so a lone half hour can't be chosen by someone who needs an hour. The site and the server both check this.
 - **The Sheet** has tabs `Weeks`, `Responses`, `Settings`. `Responses` is a readable backup of everything, but use the admin page to make changes.
 - **Updating the backend code later**: paste the new code, then go to **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. That keeps the same URL. A *new* deployment would give you a new URL.
 

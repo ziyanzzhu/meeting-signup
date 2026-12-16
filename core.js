@@ -162,6 +162,21 @@
     }
     return uniq(out).sort();
   }
+  // The slots that sit in an unbroken run (on one day) at least `minutes` long.
+  function fitSlots(slots, inc, minutes) {
+    const out = [];
+    let run = [];
+    const flush = () => { if (run.length * inc >= minutes) out.push.apply(out, run); run = []; };
+    slots.slice().sort().forEach((k) => {
+      if (run.length) {
+        const a = splitKey(run[run.length - 1]), b = splitKey(k);
+        if (a[0] !== b[0] || a[1] + inc !== b[1]) flush();
+      }
+      run.push(k);
+    });
+    flush();
+    return out;
+  }
   function durationOptions(inc) {
     return [15, 30, 45, 60].filter((m) => m % inc === 0); // 45 only fits 15-minute weeks
   }
@@ -247,7 +262,13 @@
     if (Array.isArray(r.slots) && r.slots.length > 2000) throw new Error('Too many times selected.');
     const offered = new Set(week.slots);
     const slots = uniq((Array.isArray(r.slots) ? r.slots : []).map(String)).filter((k) => offered.has(k)).sort();
-    const need = Math.max(1, Math.min(week.slots.length, Math.ceil(week.minMinutes / week.increment)));
+    // Every stretch of time picked must fit the whole meeting, or it can't be used.
+    const fitOffered = fitSlots(week.slots, week.increment, duration);
+    if (!fitOffered.length) throw new Error('There’s no stretch of time long enough for ' + fmtDuration(duration) + ' this week. Please choose a shorter time.');
+    if (fitSlots(slots, week.increment, duration).length < slots.length) {
+      throw new Error('Each stretch of time you choose must be at least ' + fmtDuration(duration) + ' long, the time you asked for.');
+    }
+    const need = Math.max(1, Math.min(fitOffered.length, Math.ceil(week.minMinutes / week.increment)));
     if (slots.length < need) {
       throw new Error('Please choose at least ' + need + ' slot' + (need === 1 ? '' : 's') + '.');
     }
@@ -592,7 +613,7 @@
     pad, parseYmd, fmtYmd, addDays, dow, mondayOf, localToday, todayIn, toMin, fromMin, slotKey, splitKey,
     DOW, DOW_LONG, MON, fmtTime, fmtHour, fmtRange, fmtDay, fmtWeekRange, fmtDateSpan, fmtDuration, fmtStamp, tzLabel, tzShort, browserTz, initials,
     slotIn, holiday, usHolidays,
-    toRanges, convertSlots, durationOptions,
+    toRanges, convertSlots, durationOptions, fitSlots,
     DEFAULT_SETTINGS, normalizeSettings, normalizeWeek, normalizeResponse,
   };
 })();
