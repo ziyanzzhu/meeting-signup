@@ -233,8 +233,12 @@ select.input { padding-right: 28px; }
 .pill.gap { margin-top: 16px; }
 .pill:disabled { opacity: 0.35; border-style: dashed; cursor: not-allowed; }
 .pill:disabled:hover { border-color: var(--border); }
-.pill.on.short { background: var(--warn); border-color: var(--warn); }
-.ptext.warn { color: var(--warn); }
+/* selected, but in a stretch shorter than the time needed: soft brick, not a solid fill */
+.pill.on.short {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface)); border-color: var(--danger); color: var(--danger);
+  border-style: dashed;
+}
+.ptext.warn { color: var(--danger); }
 .dur-pick { margin-bottom: 18px; }
 
 .bar {
