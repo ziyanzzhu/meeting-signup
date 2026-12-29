@@ -447,6 +447,8 @@
     if (r && String(r.email || '').toLowerCase() !== String(c.email || '').toLowerCase()) return 'email';
     if (!c.sentAt) return c.mailError ? 'retry' : 'unsent';
     if (c.eventId && (c.inviteError || (c.copy != null && c.copy !== ((A.settings && A.settings.inviteCopy) || '')))) return 'reinvite';
+    if (c.eventId && invitesOn() && 'inviteCal' in A.settings && (c.eventCal || 'primary') !== (A.settings.inviteCal || 'primary') &&
+      c.endUtc > new Date().toISOString()) return 'reinvite'; // moves to the calendar chosen in Settings
     return 'sent';
   }
   const PENDING = ['new', 'changed', 'email', 'retry', 'reinvite'];   // confirming sends something
@@ -1181,9 +1183,14 @@
               '<span class="help">Leave empty to use the Google account that owns the script.</span></div>' +
             ('invites' in s ? // only once the backend supports invitations
             '<label class="check"><input type="checkbox" name="invites"' + (s.invites ? ' checked' : '') + '> Also send Google Calendar invitations when I confirm</label>' +
+            ('inviteCal' in s ? // only once the backend can use another calendar
+            '<div class="field"><label for="s-invcal">Put meetings on</label>' +
+              '<select class="input" id="s-invcal" name="inviteCal"><option value="">Main calendar</option>' +
+                (s.inviteCal ? '<option value="' + esc(s.inviteCal) + '" selected>' + esc(s.inviteCal) + '</option>' : '') + '</select>' +
+              '<span class="help" id="s-invcal-help">Loading your calendars…</span></div>' : '') +
             '<div class="field"><label for="s-invite">Also invite</label>' +
               '<input class="input" id="s-invite" name="inviteCopy" type="email" maxlength="120" value="' + esc(s.inviteCopy || '') + '" placeholder="e.g. your BC email">' +
-              '<span class="help">Invitations come from the Google account that owns the script, and each meeting goes on its calendar. Add another address, like your BC email, to put the meetings on that calendar too.</span></div>' : '')) +
+              '<span class="help">Leave empty to keep one copy of each meeting. An address here is added as a guest, so the meeting also appears on that person’s calendar.</span></div>' : '')) +
         '</div>' +
         '<div class="dlg-foot">' +
           (M.DEMO
@@ -1193,6 +1200,20 @@
         '</div>' +
       '</form>';
     document.body.appendChild(dlg);
+    const calSel = dlg.querySelector('#s-invcal');
+    if (calSel) {
+      const help = dlg.querySelector('#s-invcal-help');
+      const HELP = 'Each meeting goes on this calendar only. If you change it, upcoming meetings move the next time you confirm their week.';
+      M.api.calendars(A.key).then((d) => {
+        const pick = calSel.value, list = d.calendars || [], main = list.find((c) => c.primary);
+        const others = list.filter((c) => !c.primary);
+        if (pick && !others.some((c) => c.id === pick)) others.push({ id: pick, name: pick + ' (not found)' });
+        calSel.innerHTML = '<option value="">' + esc(main ? main.name + ' (main calendar)' : 'Main calendar') + '</option>' +
+          others.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+        calSel.value = pick;
+        help.textContent = HELP;
+      }).catch((e) => { help.textContent = 'Couldn’t load your calendars: ' + e.message; });
+    }
     // Checks run before the dialog closes, so a problem (or "no" to the time zone question) keeps your edits.
     dlg.querySelector('form').addEventListener('submit', (e) => {
       const f = e.target.elements;
@@ -1221,7 +1242,7 @@
         dayStart: f.namedItem('dayStart').value,
         dayEnd: f.namedItem('dayEnd').value,
         weekends: f.namedItem('weekends').checked,
-        ...(M.DEMO ? {} : { calendars: f.namedItem('calendars').value, notify: f.namedItem('notify').checked, notifyTo: f.namedItem('notifyTo').value, ...(f.namedItem('invites') ? { invites: f.namedItem('invites').checked, inviteCopy: f.namedItem('inviteCopy').value } : {}) }),
+        ...(M.DEMO ? {} : { calendars: f.namedItem('calendars').value, notify: f.namedItem('notify').checked, notifyTo: f.namedItem('notifyTo').value, ...(f.namedItem('invites') ? { invites: f.namedItem('invites').checked, inviteCopy: f.namedItem('inviteCopy').value } : {}), ...(f.namedItem('inviteCal') ? { inviteCal: f.namedItem('inviteCal').value } : {}) }),
       };
       if (M.toMin(next.dayEnd) <= M.toMin(next.dayStart)) return; // already checked on submit
       try {

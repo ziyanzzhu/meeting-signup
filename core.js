@@ -227,6 +227,7 @@
       notifyTo: EMAIL_RE.test(String(s.notifyTo || '').trim()) ? String(s.notifyTo).trim().slice(0, 120) : '',
       invites: s.invites === true,
       inviteCopy: EMAIL_RE.test(String(s.inviteCopy || '').trim()) ? String(s.inviteCopy).trim().slice(0, 120) : '',
+      inviteCal: EMAIL_RE.test(String(s.inviteCal || '').trim()) ? String(s.inviteCal).trim().slice(0, 200) : '', // calendar id; '' = main calendar
     };
   }
   function normalizeWeek(w) {
@@ -344,6 +345,8 @@
         }
         case 'busy':
           return { ok: true, busy: [], errors: [] };
+        case 'calendars':
+          return { ok: true, calendars: [] };
         case 'getMine': {
           const r = (db.responses[req.weekId] || []).find((x) => x.id === req.id);
           if (!r) throw new Error('This edit link isn’t valid anymore. You can send a new response.');
@@ -445,6 +448,7 @@
     saveWeek: (key, week) => call('saveWeek', { key: key, week: week, site: siteBase() }),
     saveSettings: (key, settings) => call('saveSettings', { key: key, settings: settings, site: siteBase() }),
     busy: (key, weekId, fresh) => call('busy', { key: key, weekId: weekId, fresh: !!fresh }),
+    calendars: (key) => call('calendars', { key: key }),
     deleteResponse: (key, weekId, id) => call('deleteResponse', { key: key, weekId: weekId, id: id }),
   };
 

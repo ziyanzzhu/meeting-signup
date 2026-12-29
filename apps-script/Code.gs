@@ -69,6 +69,7 @@ function route_(req) {
     case 'saveSettings': auth_(req); return withLock_(() => saveSettings_(req));
     case 'deleteResponse': auth_(req); return withLock_(() => deleteResponse_(req));
     case 'busy': auth_(req); return busy_(req);
+    case 'calendars': auth_(req); return calendars_();
     case 'confirm': auth_(req); return confirm_(req);
     default: throw new Error('Unknown action.');
   }
@@ -308,6 +309,17 @@ function eventsFor_(id, timeMin, timeMax, tz, mine) {
   } while (pageToken && out.length < 1000);
   return out;
 }
+// Calendars of this account that meetings can go on (for the menu in Settings).
+function calendars_() {
+  const out = [];
+  let pageToken;
+  do {
+    const res = Calendar.CalendarList.list({ minAccessRole: 'writer', showHidden: true, maxResults: 250, pageToken: pageToken });
+    (res.items || []).forEach((c) => out.push({ id: c.id, name: clip(c.summaryOverride || c.summary || c.id, 120), primary: c.primary === true }));
+    pageToken = res.nextPageToken;
+  } while (pageToken);
+  return { ok: true, calendars: out };
+}
 function calendarIds_(text) {
   return uniq(String(text || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)).slice(0, 10);
 }
@@ -407,7 +419,7 @@ function confirmWeek_(weekId, w0, reqItems) {
   (conf.cancelFailed || []).forEach((x) => { prev[x.id] = x; });
   (conf.items || []).forEach((x) => { prev[x.id] = x; });
   const seqs = Object.assign(Object.create(null), conf.seqs || {}); // last .ics SEQUENCE per student, kept after removal
-  const cal = s.invites ? 'primary' : ''; // the script account's own calendar; '' = email + calendar file
+  const cal = s.invites ? (s.inviteCal || 'primary') : ''; // the calendar chosen in Settings; '' = email + calendar file
   const copy = s.inviteCopy || '';
   const items = [], emailed = [], invited = [], cancelled = [], skipped = [], cancelFailed = [];
   const seen = Object.create(null);
@@ -439,10 +451,14 @@ function confirmWeek_(weekId, w0, reqItems) {
       items.push(rec);
       return;
     }
-    if (viaInvite && (moved || newEmail || !rec.eventId || rec.copy !== copy || (old && old.inviteError))) {
+    // Another calendar was chosen in Settings: bring upcoming meetings along (past ones stay where they are).
+    const relocate = !!(cal && rec.eventId && (rec.eventCal || 'primary') !== cal && rec.endUtc > now());
+    let update = viaInvite && (moved || newEmail || !rec.eventId || rec.copy !== copy || !!(old && old.inviteError));
+    if (update || relocate) {
       try { // the invitation first, so the email can say it's coming
+        if (relocate && !moveInvite_(rec, cal)) update = true; // not on the old calendar anymore: update or recreate it
         const target = rec.eventCal || cal || 'primary';
-        rec.eventId = upsertInvite_(s, target, weekId, rec, copy);
+        if (update) rec.eventId = upsertInvite_(s, target, weekId, rec, copy);
         rec.eventCal = target; rec.copy = copy; rec.invitedAt = now(); invited.push(rec.name);
       } catch (e) {
         if (rec.eventId) rec.inviteError = why(e); // the old invitation is still there: retried next time
@@ -484,7 +500,7 @@ function confirmWeek_(weekId, w0, reqItems) {
   return { ok: true, week: week, emailed: emailed, invited: invited, cancelled: cancelled, skipped: skipped };
 }
 
-// Google Calendar event on the script account's calendar with the student (and your other address, e.g.
+// Google Calendar event on the calendar chosen in Settings with the student (and your other address, e.g.
 // BC) as guests. Google sends the invitations and, when the time changes, the updates.
 function inviteEvent_(s, weekId, rec, copy) {
   const guests = [{ email: rec.email, displayName: rec.name }];
@@ -500,6 +516,15 @@ function inviteEvent_(s, weekId, rec, copy) {
     status: 'confirmed',
     extendedProperties: { private: tag, shared: tag }, // shared: also on the guests' copies, so busy_ can skip them
   };
+}
+// Moves the event itself (same id, same guests), so there's never a second copy and students get no new email.
+// False if it's no longer on the old calendar.
+function moveInvite_(rec, cal) {
+  let found = true;
+  try { Calendar.Events.move(rec.eventCal || 'primary', rec.eventId, cal, { sendUpdates: 'none' }); }
+  catch (e) { if (!/not found|deleted|404|410/i.test(String((e && e.message) || e))) throw e; found = false; }
+  rec.eventCal = cal;
+  return found;
 }
 // Updates the existing invitation (Google tells the guests), or creates one. Only an invitation that's gone
 // (deleted by hand) is replaced; any other failure is thrown, so the old one is never orphaned.
@@ -796,6 +821,7 @@ function normalizeSettings(s) {
     notifyTo: EMAIL_RE.test(String(s.notifyTo || '').trim()) ? String(s.notifyTo).trim().slice(0, 120) : '',
     invites: s.invites === true,
     inviteCopy: EMAIL_RE.test(String(s.inviteCopy || '').trim()) ? String(s.inviteCopy).trim().slice(0, 120) : '',
+    inviteCal: EMAIL_RE.test(String(s.inviteCal || '').trim()) ? String(s.inviteCal).trim().slice(0, 200) : '', // calendar id; '' = main calendar
   };
 }
 function normalizeWeek(w) {
